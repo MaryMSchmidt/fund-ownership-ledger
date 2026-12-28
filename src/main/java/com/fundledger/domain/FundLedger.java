@@ -32,18 +32,23 @@ public class FundLedger {
 	}
 
 	public LedgerEntry issue(UUID investorId, long units) {
-		if (investorId == null) {
-			throw new InvalidLedgerInputException("Investor is required");
-		}
-		if (investorId.equals(UNISSUED)) {
-			throw new InvalidLedgerInputException("Units cannot be issued to the UNISSUED holder");
-		}
+		requireInvestor(investorId);
 		return move(EntryType.ISSUANCE, UNISSUED, investorId, units);
+	}
+
+	public LedgerEntry transfer(UUID fromInvestorId, UUID toInvestorId, long units) {
+		requireInvestor(fromInvestorId);
+		requireInvestor(toInvestorId);
+		if (fromInvestorId.equals(toInvestorId)) {
+			throw new InvalidLedgerInputException("Investor cannot transfer units to themselves");
+		}
+		return move(EntryType.TRANSFER, fromInvestorId, toInvestorId, units);
 	}
 
 	public Map<UUID, Long> holdings() {
 		Map<UUID, Long> holdings = balances();
 		holdings.remove(UNISSUED);
+		holdings.values().removeIf(units -> units == 0);
 		return holdings;
 	}
 
@@ -65,6 +70,15 @@ public class FundLedger {
 
 	public long totalUnits() {
 		return totalUnits;
+	}
+
+	private static void requireInvestor(UUID investorId) {
+		if (investorId == null) {
+			throw new InvalidLedgerInputException("Investor is required");
+		}
+		if (investorId.equals(UNISSUED)) {
+			throw new InvalidLedgerInputException("UNISSUED is not an investor");
+		}
 	}
 
 	private LedgerEntry move(EntryType type, UUID fromHolderId, UUID toHolderId, long units) {
