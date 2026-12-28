@@ -34,12 +34,12 @@ public class FundLedger {
 		this.clock = clock;
 	}
 
-	public LedgerEntry issue(UUID investorId, long units, String idempotencyKey) {
+	public synchronized LedgerEntry issue(UUID investorId, long units, String idempotencyKey) {
 		requireInvestor(investorId);
 		return move(EntryType.ISSUANCE, UNISSUED, investorId, units, idempotencyKey);
 	}
 
-	public LedgerEntry transfer(
+	public synchronized LedgerEntry transfer(
 			UUID fromInvestorId, UUID toInvestorId, long units, String idempotencyKey) {
 		requireInvestor(fromInvestorId);
 		requireInvestor(toInvestorId);
@@ -49,18 +49,18 @@ public class FundLedger {
 		return move(EntryType.TRANSFER, fromInvestorId, toInvestorId, units, idempotencyKey);
 	}
 
-	public Map<UUID, Long> holdings() {
+	public synchronized Map<UUID, Long> holdings() {
 		Map<UUID, Long> holdings = balances();
 		holdings.remove(UNISSUED);
 		holdings.values().removeIf(units -> units == 0);
 		return holdings;
 	}
 
-	public long unissuedUnits() {
+	public synchronized long unissuedUnits() {
 		return balances().get(UNISSUED);
 	}
 
-	public List<LedgerEntry> entries() {
+	public synchronized List<LedgerEntry> entries() {
 		return List.copyOf(entries);
 	}
 
