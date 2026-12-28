@@ -94,6 +94,15 @@ class FundLedgerTest {
 		assertThat(ledger.entries()).isEqualTo(before);
 	}
 
+	@Test
+	void insufficientUnitsErrorDoesNotRevealTheBalance() {
+		ledger.issue(ALICE, 40);
+
+		assertThatThrownBy(() -> ledger.issue(BOB, 61))
+				.isInstanceOf(InsufficientUnitsException.class)
+				.hasMessage("Not enough units available");
+	}
+
 	@ParameterizedTest
 	@ValueSource(longs = {0, -1, Long.MIN_VALUE})
 	void rejectsIssuingFewerThanOneUnit(long units) {

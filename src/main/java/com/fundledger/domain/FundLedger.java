@@ -38,9 +38,6 @@ public class FundLedger {
 		if (investorId.equals(UNISSUED)) {
 			throw new InvalidLedgerInputException("Units cannot be issued to the UNISSUED holder");
 		}
-		if (units < 1) {
-			throw new InvalidLedgerInputException("Units must be at least 1");
-		}
 		return move(EntryType.ISSUANCE, UNISSUED, investorId, units);
 	}
 
@@ -71,10 +68,13 @@ public class FundLedger {
 	}
 
 	private LedgerEntry move(EntryType type, UUID fromHolderId, UUID toHolderId, long units) {
+		if (units < 1) {
+			throw new InvalidLedgerInputException("Units must be at least 1");
+		}
 		// Comparing with what the sender holds avoids an addition that could overflow.
 		long available = balances().getOrDefault(fromHolderId, 0L);
 		if (units > available) {
-			throw new InsufficientUnitsException(units, available);
+			throw new InsufficientUnitsException();
 		}
 		LedgerEntry entry = new LedgerEntry(
 				entries.size() + 1, type, fromHolderId, toHolderId, units, clock.instant());
