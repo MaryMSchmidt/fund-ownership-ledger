@@ -1,0 +1,29 @@
+# Java
+*.class
+*.log
+hs_err_pid*
+
+# Maven
+target/
+.mvn/wrapper/maven-wrapper.jar
+
+# IntelliJ
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# macOS
+.DS_Store
+
+# Secrets and personal documents
+.env
+.env.*
+*.pem
+*.key
+*.pdf
+*.docx
+
+# Local Claude Code settings
+.claude/settings.local.json
