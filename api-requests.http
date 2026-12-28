@@ -1,0 +1,162 @@
+# Try the API in VS Code with the REST Client extension (humao.rest-client).
+# Start the app first: ./mvnw spring-boot:run
+# Then click "Send Request" above each request. Send 1 to 3 first: the others use their ids.
+# Data is kept in memory, so send them again after restarting the app.
+
+@host = http://127.0.0.1:8080
+
+### 1. Create a fund with 100 units (expect 201)
+# @name createFund
+POST {{host}}/funds
+Content-Type: application/json
+
+{"name": "Growth Fund", "totalUnits": 100}
+
+### 2. Create Alice (expect 201)
+# @name createAlice
+POST {{host}}/investors
+Content-Type: application/json
+
+{"name": "Alice"}
+
+### 3. Create Bob (expect 201)
+# @name createBob
+POST {{host}}/investors
+Content-Type: application/json
+
+{"name": "Bob"}
+
+###
+# Ids saved from requests 1 to 3
+@fundId = {{createFund.response.body.$.fundId}}
+@aliceId = {{createAlice.response.body.$.id}}
+@bobId = {{createBob.response.body.$.id}}
+
+### 4. Issue 40 units to Alice (expect 201)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+Idempotency-Key: issue-1
+
+{"investorId": "{{aliceId}}", "units": 40}
+
+### 5. Retry the same issuance: same entry, nothing added (expect 201)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+Idempotency-Key: issue-1
+
+{"investorId": "{{aliceId}}", "units": 40}
+
+### 6. Transfer 25 units from Alice to Bob (expect 201)
+POST {{host}}/funds/{{fundId}}/transfers
+Content-Type: application/json
+Idempotency-Key: transfer-1
+
+{"fromInvestorId": "{{aliceId}}", "toInvestorId": "{{bobId}}", "units": 25}
+
+### 7. Ownership: Bob 25, Alice 15, unissued 60 (expect 200)
+GET {{host}}/funds/{{fundId}}/ownership
+
+### 8. History: two entries (expect 200)
+GET {{host}}/funds/{{fundId}}/entries
+
+### Error: reused key with different units (expect 409)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+Idempotency-Key: issue-1
+
+{"investorId": "{{aliceId}}", "units": 41}
+
+### Error: more units than the fund has left (expect 409)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+Idempotency-Key: issue-2
+
+{"investorId": "{{aliceId}}", "units": 61}
+
+### Error: more units than Alice holds (expect 409)
+POST {{host}}/funds/{{fundId}}/transfers
+Content-Type: application/json
+Idempotency-Key: transfer-2
+
+{"fromInvestorId": "{{aliceId}}", "toInvestorId": "{{bobId}}", "units": 16}
+
+### Error: transfer to self (expect 400)
+POST {{host}}/funds/{{fundId}}/transfers
+Content-Type: application/json
+Idempotency-Key: transfer-3
+
+{"fromInvestorId": "{{aliceId}}", "toInvestorId": "{{aliceId}}", "units": 5}
+
+### Error: 1.5 units (expect 400)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+Idempotency-Key: issue-3
+
+{"investorId": "{{aliceId}}", "units": 1.5}
+
+### Error: missing units (expect 400)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+Idempotency-Key: issue-4
+
+{"investorId": "{{aliceId}}"}
+
+### Error: missing Idempotency-Key header (expect 400)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+
+{"investorId": "{{aliceId}}", "units": 5}
+
+### Error: blank investor name (expect 400)
+POST {{host}}/investors
+Content-Type: application/json
+
+{"name": " "}
+
+### Error: malformed fund id (expect 400)
+GET {{host}}/funds/not-a-uuid/ownership
+
+### Error: unknown fund (expect 404)
+GET {{host}}/funds/00000000-0000-0000-0000-000000000001/ownership
+
+### Error: unknown investor (expect 404)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+Idempotency-Key: issue-5
+
+{"investorId": "00000000-0000-0000-0000-000000000001", "units": 5}
+
+### Error: two wrong fields, both named (expect 400)
+POST {{host}}/funds
+Content-Type: application/json
+
+{"name": " ", "totalUnits": -5}
+
+### Error: units sent as text (expect 400)
+POST {{host}}/funds/{{fundId}}/issuances
+Content-Type: application/json
+Idempotency-Key: issue-6
+
+{"investorId": "{{aliceId}}", "units": "10"}
+
+### Error: transfer from the internal UNISSUED id (expect 404)
+POST {{host}}/funds/{{fundId}}/transfers
+Content-Type: application/json
+Idempotency-Key: transfer-4
+
+{"fromInvestorId": "00000000-0000-0000-0000-000000000000", "toInvestorId": "{{aliceId}}", "units": 5}
+
+### 9. Bob sells all 25 units to Alice (expect 201)
+# Send 9 and 10 last, because they change who holds what.
+POST {{host}}/funds/{{fundId}}/transfers
+Content-Type: application/json
+Idempotency-Key: transfer-all
+
+{"fromInvestorId": "{{bobId}}", "toInvestorId": "{{aliceId}}", "units": 25}
+
+### 10. Retry it: same entry, even though Bob now has no units (expect 201)
+POST {{host}}/funds/{{fundId}}/transfers
+Content-Type: application/json
+Idempotency-Key: transfer-all
+
+{"fromInvestorId": "{{bobId}}", "toInvestorId": "{{aliceId}}", "units": 25}
