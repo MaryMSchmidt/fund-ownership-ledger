@@ -60,6 +60,11 @@ public class FundLedger {
 		return balances().get(UNISSUED);
 	}
 
+	// One lock for both reads, so a write cannot happen between them.
+	public synchronized LedgerSnapshot snapshot() {
+		return new LedgerSnapshot(unissuedUnits(), holdings());
+	}
+
 	public synchronized List<LedgerEntry> entries() {
 		return List.copyOf(entries);
 	}
