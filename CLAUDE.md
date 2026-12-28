@@ -11,7 +11,8 @@ Java 21, Spring Boot, Maven wrapper, JUnit 5. In-memory storage only.
 
 - Each fund has an append-only list of ledger entries. Entries are never edited or deleted.
 - Holdings are calculated from the entries, never stored.
-- Unissued units = total units minus units issued.
+- Every entry moves units from one holder to another. Units not yet sold belong to a
+  reserved UNISSUED holder, which starts with the fund's total. UNISSUED is not an investor.
 - Units are whole numbers stored as long.
 - One lock per fund. Checking a rule and adding the entry happen under the same lock.
 
