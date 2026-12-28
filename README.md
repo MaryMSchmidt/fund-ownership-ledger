@@ -158,7 +158,7 @@ Optional: [api-requests.http](api-requests.http) lets you try the API in VS Code
 | `POST /funds/{fundId}/transfers` | `fromInvestorId`, `toInvestorId`, `units` | 201 |
 | `GET /funds/{fundId}/entries` | | 200 |
 
-Errors return 400 for bad input, 404 for an unknown fund or investor, and 409 for not enough
+Main errors: 400 for bad input, 404 for an unknown fund or investor, and 409 for not enough
 units or a key reused with different details.
 
 **Retries:** issuances and transfers require an `Idempotency-Key` header of up to 100

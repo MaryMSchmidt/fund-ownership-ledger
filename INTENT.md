@@ -52,7 +52,7 @@ I would defend idempotency keys hardest, because I want to make sure no retry ca
 | 5. Rejection changes nothing | `rejectsIssuingOneMoreThanTheRemainingUnits`, `rejectsTransferToSelf` |
 | 6. One key, one entry | `retriedTransferOfAFullHoldingSucceeds`, `simultaneousTransfersWithTheSameKeyCreateOneEntry` |
 
-There are 88 automated tests. The random test makes 500 moves with a fixed seed, 269 accepted and 231 rejected, and checks rules 1 and 2 after every move.
+There are 92 automated tests. The random test makes 500 moves with a fixed seed, 269 accepted and 231 rejected, and checks rules 1 and 2 after every move.
 
 Before the lock was added, the simultaneous-sales test failed in 3 of 3 runs because one thread read the list while another was adding to it. Claude Code also broke scratch copies on purpose. With a thread-safe list but no lock, one round sold the same 100 units 10 times. With the key and balance checks reversed, two retry tests failed.
 
@@ -62,11 +62,12 @@ By hand, I ran the README walkthrough against expected results AI had worked out
 
 I set the approach: small steps, a branch for each, simple code, no extras, and tests for every rule. Claude helped plan the scope and design, and Claude Code wrote the code. After most steps I asked it to critique its own work, then decided what to change before committing. I read most of the code myself, focusing on the ownership rules, and relied on tests and familiarity for the more routine parts. I also ran the API by hand.
 
-Three places where I changed course. Claude suggested the checks behind the last two in a separate planning chat; I had Claude Code run them and decided what to change.
+Four places where I changed course. Claude suggested the checks behind the last three in a separate planning chat; I had Claude Code run them and decided what to change.
 
 - **Unissued units.** The AI's design gave issuances a blank sender. I compared it with notes from an earlier AI brainstorming session and had it changed.
 - **The random test.** Only 4 of 224 transfers tried to oversell. I asked for that count and had the test rebalanced. Now 129 of 398 do.
 - **A misleading test.** Claude Code said a test proved ownership comes from one locked read, based on a single failing run. I asked it to break the code and repeat the test. Run alone, the test caught the bugs in 1 of 12 runs. I had it repeat 20 rounds per run, and it then caught them in 12 of 12.
+- **A final review.** A fresh session found that asking for an XML reply returned an error after the units had already been issued. I had it fixed and tested.
 
 ## 6. What comes next
 

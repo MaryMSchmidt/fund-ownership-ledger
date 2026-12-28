@@ -289,6 +289,17 @@ class FundLedgerTest {
 		assertThat(ledger.entries()).hasSize(1);
 	}
 
+	@Test
+	void returnedEntriesDoNotChangeWhenAnotherEntryIsAdded() {
+		issue(ALICE, 30);
+		List<LedgerEntry> entries = ledger.entries();
+
+		issue(BOB, 10);
+
+		assertThat(entries).hasSize(1);
+		assertThat(ledger.entries()).hasSize(2);
+	}
+
 	private void issue(UUID investorId, long units) {
 		ledger.issue(investorId, units, newKey());
 	}

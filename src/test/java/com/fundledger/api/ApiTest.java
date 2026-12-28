@@ -1,5 +1,6 @@
 package com.fundledger.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
@@ -195,6 +196,36 @@ class ApiTest {
 	}
 
 	@Test
+	void rejectsUnknownFieldAndRecordsNothing() throws Exception {
+		expectProblem(move("issuances",
+				"{\"investorId\": \"%s\", \"units\": 10, \"price\": 5}".formatted(alice), "issue-1"), 400);
+
+		assertEntryCount(0);
+	}
+
+	@Test
+	void rejectsRepeatedFieldAndRecordsNothing() throws Exception {
+		expectProblem(move("issuances",
+				"{\"investorId\": \"%s\", \"units\": 10, \"units\": 20}".formatted(alice), "issue-1"), 400);
+
+		assertEntryCount(0);
+	}
+
+	@Test
+	void rejectsUnsupportedAcceptHeaderAndRecordsNothing() throws Exception {
+		issue(alice, "40", "issue-1");
+		String before = entriesJson();
+
+		expectProblem(mvc.perform(post("/funds/{id}/issuances", fundId)
+				.header("Idempotency-Key", "issue-2")
+				.accept(MediaType.APPLICATION_XML)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"investorId\": \"%s\", \"units\": 10}".formatted(alice))), 406);
+
+		assertThat(entriesJson()).isEqualTo(before);
+	}
+
+	@Test
 	void rejectsMalformedFundId() throws Exception {
 		expectProblem(mvc.perform(get("/funds/not-a-uuid/ownership")), 400);
 	}
@@ -231,6 +262,10 @@ class ApiTest {
 	private ResultActions move(String type, String json, String key) throws Exception {
 		return mvc.perform(post("/funds/{id}/{type}", fundId, type)
 				.header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(json));
+	}
+
+	private String entriesJson() throws Exception {
+		return mvc.perform(get("/funds/{id}/entries", fundId)).andReturn().getResponse().getContentAsString();
 	}
 
 	private void assertEntryCount(int expected) throws Exception {

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,7 +20,7 @@ import com.fundledger.service.OwnershipService;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/funds")
+@RequestMapping(path = "/funds", produces = MediaType.APPLICATION_JSON_VALUE)
 public class FundController {
 
 	private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
