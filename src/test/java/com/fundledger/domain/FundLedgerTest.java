@@ -36,8 +36,8 @@ class FundLedgerTest {
 
 	@Test
 	void issuingUpdatesHoldingsAndUnissuedUnits() {
-		ledger.issue(ALICE, 30);
-		ledger.issue(BOB, 20);
+		issue(ALICE, 30);
+		issue(BOB, 20);
 
 		assertThat(ledger.holdings()).isEqualTo(Map.of(ALICE, 30L, BOB, 20L));
 		assertThat(ledger.unissuedUnits()).isEqualTo(50);
@@ -45,25 +45,25 @@ class FundLedgerTest {
 
 	@Test
 	void issuancesToTheSameInvestorAddUp() {
-		ledger.issue(ALICE, 30);
-		ledger.issue(ALICE, 20);
+		issue(ALICE, 30);
+		issue(ALICE, 20);
 
 		assertThat(ledger.holdings()).isEqualTo(Map.of(ALICE, 50L));
 	}
 
 	@Test
 	void recordsIssuancesInSequenceStartingAtOne() {
-		ledger.issue(ALICE, 30);
-		ledger.issue(BOB, 20);
+		ledger.issue(ALICE, 30, "key-1");
+		ledger.issue(BOB, 20, "key-2");
 
 		assertThat(ledger.entries()).containsExactly(
-				new LedgerEntry(1, EntryType.ISSUANCE, FundLedger.UNISSUED, ALICE, 30, NOW),
-				new LedgerEntry(2, EntryType.ISSUANCE, FundLedger.UNISSUED, BOB, 20, NOW));
+				new LedgerEntry(1, EntryType.ISSUANCE, FundLedger.UNISSUED, ALICE, 30, "key-1", NOW),
+				new LedgerEntry(2, EntryType.ISSUANCE, FundLedger.UNISSUED, BOB, 20, "key-2", NOW));
 	}
 
 	@Test
 	void issuanceRecordsUnissuedAsTheSender() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
 		assertThat(ledger.entries().getFirst().fromHolderId()).isEqualTo(FundLedger.UNISSUED);
 	}
@@ -72,36 +72,36 @@ class FundLedgerTest {
 	void holdingsNeverIncludeUnissued() {
 		assertThat(ledger.holdings()).doesNotContainKey(FundLedger.UNISSUED);
 
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 		assertThat(ledger.holdings()).doesNotContainKey(FundLedger.UNISSUED);
 
-		ledger.issue(BOB, 70);
+		issue(BOB, 70);
 		assertThat(ledger.holdings()).doesNotContainKey(FundLedger.UNISSUED);
 	}
 
 	@Test
 	void issuesExactlyTheRemainingUnits() {
-		ledger.issue(ALICE, 60);
-		ledger.issue(BOB, 40);
+		issue(ALICE, 60);
+		issue(BOB, 40);
 
 		assertThat(ledger.unissuedUnits()).isZero();
 	}
 
 	@Test
 	void rejectsIssuingOneMoreThanTheRemainingUnits() {
-		ledger.issue(ALICE, 60);
+		issue(ALICE, 60);
 		List<LedgerEntry> before = ledger.entries();
 
-		assertThatThrownBy(() -> ledger.issue(BOB, 41)).isInstanceOf(InsufficientUnitsException.class);
+		assertThatThrownBy(() -> issue(BOB, 41)).isInstanceOf(InsufficientUnitsException.class);
 
 		assertThat(ledger.entries()).isEqualTo(before);
 	}
 
 	@Test
 	void insufficientUnitsErrorDoesNotRevealTheBalance() {
-		ledger.issue(ALICE, 40);
+		issue(ALICE, 40);
 
-		assertThatThrownBy(() -> ledger.issue(BOB, 61))
+		assertThatThrownBy(() -> issue(BOB, 61))
 				.isInstanceOf(InsufficientUnitsException.class)
 				.hasMessage("Not enough units available");
 	}
@@ -109,31 +109,31 @@ class FundLedgerTest {
 	@ParameterizedTest
 	@ValueSource(longs = {0, -1, Long.MIN_VALUE})
 	void rejectsIssuingFewerThanOneUnit(long units) {
-		assertThatThrownBy(() -> ledger.issue(ALICE, units)).isInstanceOf(InvalidLedgerInputException.class);
+		assertThatThrownBy(() -> issue(ALICE, units)).isInstanceOf(InvalidLedgerInputException.class);
 
 		assertThat(ledger.entries()).isEmpty();
 	}
 
 	@Test
 	void rejectsIssuingMaxLongUnitsWithoutOverflowing() {
-		ledger.issue(ALICE, 1);
+		issue(ALICE, 1);
 		List<LedgerEntry> before = ledger.entries();
 
-		assertThatThrownBy(() -> ledger.issue(BOB, Long.MAX_VALUE)).isInstanceOf(InsufficientUnitsException.class);
+		assertThatThrownBy(() -> issue(BOB, Long.MAX_VALUE)).isInstanceOf(InsufficientUnitsException.class);
 
 		assertThat(ledger.entries()).isEqualTo(before);
 	}
 
 	@Test
 	void rejectsIssuingToNoInvestor() {
-		assertThatThrownBy(() -> ledger.issue(null, 10)).isInstanceOf(InvalidLedgerInputException.class);
+		assertThatThrownBy(() -> issue(null, 10)).isInstanceOf(InvalidLedgerInputException.class);
 
 		assertThat(ledger.entries()).isEmpty();
 	}
 
 	@Test
 	void rejectsIssuingToUnissued() {
-		assertThatThrownBy(() -> ledger.issue(FundLedger.UNISSUED, 10))
+		assertThatThrownBy(() -> issue(FundLedger.UNISSUED, 10))
 				.isInstanceOf(InvalidLedgerInputException.class);
 
 		assertThat(ledger.entries()).isEmpty();
@@ -141,45 +141,45 @@ class FundLedgerTest {
 
 	@Test
 	void transferMovesPartOfAHolding() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
-		ledger.transfer(ALICE, BOB, 10);
+		ledger.transfer(ALICE, BOB, 10, "transfer-1");
 
 		assertThat(ledger.holdings()).isEqualTo(Map.of(ALICE, 20L, BOB, 10L));
 		assertThat(ledger.unissuedUnits()).isEqualTo(70);
 		assertThat(ledger.entries().getLast())
-				.isEqualTo(new LedgerEntry(2, EntryType.TRANSFER, ALICE, BOB, 10, NOW));
+				.isEqualTo(new LedgerEntry(2, EntryType.TRANSFER, ALICE, BOB, 10, "transfer-1", NOW));
 	}
 
 	@Test
 	void investorWhoTransfersEverythingLeavesHoldings() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
-		ledger.transfer(ALICE, BOB, 30);
+		transfer(ALICE, BOB, 30);
 
 		assertThat(ledger.holdings()).isEqualTo(Map.of(BOB, 30L));
 	}
 
 	@Test
 	void receivedUnitsCanBeTransferredOn() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
-		ledger.transfer(ALICE, BOB, 20);
-		ledger.transfer(BOB, CAROL, 15);
+		transfer(ALICE, BOB, 20);
+		transfer(BOB, CAROL, 15);
 
 		assertThat(ledger.holdings()).isEqualTo(Map.of(ALICE, 10L, BOB, 5L, CAROL, 15L));
 	}
 
 	@Test
 	void rejectsTransferringOneMoreThanTheSenderHolds() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
 		assertTransferRejected(ALICE, BOB, 31, InsufficientUnitsException.class);
 	}
 
 	@Test
 	void rejectsTransferWhenSenderHasNoUnits() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
 		assertTransferRejected(BOB, ALICE, 1, InsufficientUnitsException.class);
 	}
@@ -187,22 +187,22 @@ class FundLedgerTest {
 	@ParameterizedTest
 	@ValueSource(longs = {0, -1, Long.MIN_VALUE})
 	void rejectsTransferringFewerThanOneUnit(long units) {
-		ledger.issue(ALICE, 30);
-		ledger.issue(BOB, 30);
+		issue(ALICE, 30);
+		issue(BOB, 30);
 
 		assertTransferRejected(ALICE, BOB, units, InvalidLedgerInputException.class);
 	}
 
 	@Test
 	void rejectsTransferToSelf() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
 		assertTransferRejected(ALICE, ALICE, 10, InvalidLedgerInputException.class);
 	}
 
 	@Test
 	void rejectsTransferFromOrToUnissued() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
 		assertTransferRejected(FundLedger.UNISSUED, ALICE, 10, InvalidLedgerInputException.class);
 		assertTransferRejected(ALICE, FundLedger.UNISSUED, 10, InvalidLedgerInputException.class);
@@ -210,7 +210,7 @@ class FundLedgerTest {
 
 	@Test
 	void rejectsTransferWithoutBothInvestors() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 
 		assertTransferRejected(null, ALICE, 10, InvalidLedgerInputException.class);
 		assertTransferRejected(ALICE, null, 10, InvalidLedgerInputException.class);
@@ -236,9 +236,9 @@ class FundLedgerTest {
 			try {
 				boolean isIssuance = random.nextInt(4) == 0;
 				if (isIssuance) {
-					fund.issue(to, units);
+					fund.issue(to, units, "key-" + step);
 				} else {
-					fund.transfer(from, to, units);
+					fund.transfer(from, to, units, "key-" + step);
 				}
 			} catch (InvalidLedgerInputException | InsufficientUnitsException e) {
 				rejected++;
@@ -256,10 +256,12 @@ class FundLedgerTest {
 	}
 
 	@Test
-	void rejectsEntryWithoutBothHolders() {
-		assertThatThrownBy(() -> new LedgerEntry(1, EntryType.ISSUANCE, null, ALICE, 10, NOW))
+	void rejectsEntryWithoutBothHoldersAndAKey() {
+		assertThatThrownBy(() -> new LedgerEntry(1, EntryType.ISSUANCE, null, ALICE, 10, "key", NOW))
 				.isInstanceOf(NullPointerException.class);
-		assertThatThrownBy(() -> new LedgerEntry(1, EntryType.ISSUANCE, FundLedger.UNISSUED, null, 10, NOW))
+		assertThatThrownBy(() -> new LedgerEntry(1, EntryType.ISSUANCE, FundLedger.UNISSUED, null, 10, "key", NOW))
+				.isInstanceOf(NullPointerException.class);
+		assertThatThrownBy(() -> new LedgerEntry(1, EntryType.ISSUANCE, FundLedger.UNISSUED, ALICE, 10, null, NOW))
 				.isInstanceOf(NullPointerException.class);
 	}
 
@@ -279,7 +281,7 @@ class FundLedgerTest {
 
 	@Test
 	void returnedEntriesCannotBeModified() {
-		ledger.issue(ALICE, 30);
+		issue(ALICE, 30);
 		List<LedgerEntry> entries = ledger.entries();
 
 		assertThatThrownBy(entries::clear).isInstanceOf(UnsupportedOperationException.class);
@@ -287,11 +289,23 @@ class FundLedgerTest {
 		assertThat(ledger.entries()).hasSize(1);
 	}
 
+	private void issue(UUID investorId, long units) {
+		ledger.issue(investorId, units, newKey());
+	}
+
+	private void transfer(UUID from, UUID to, long units) {
+		ledger.transfer(from, to, units, newKey());
+	}
+
+	private static String newKey() {
+		return UUID.randomUUID().toString();
+	}
+
 	private void assertTransferRejected(
 			UUID from, UUID to, long units, Class<? extends RuntimeException> expected) {
 		List<LedgerEntry> before = ledger.entries();
 
-		assertThatThrownBy(() -> ledger.transfer(from, to, units)).isInstanceOf(expected);
+		assertThatThrownBy(() -> transfer(from, to, units)).isInstanceOf(expected);
 
 		assertThat(ledger.entries()).isEqualTo(before);
 	}

@@ -5,12 +5,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 public class FundLedger {
 
 	// A fixed all-zero id, which UUID.randomUUID() never produces.
 	public static final UUID UNISSUED = new UUID(0, 0);
+
+	private static final int MAX_KEY_LENGTH = 100;
 
 	private final UUID id;
 	private final String name;
@@ -31,18 +34,19 @@ public class FundLedger {
 		this.clock = clock;
 	}
 
-	public LedgerEntry issue(UUID investorId, long units) {
+	public LedgerEntry issue(UUID investorId, long units, String idempotencyKey) {
 		requireInvestor(investorId);
-		return move(EntryType.ISSUANCE, UNISSUED, investorId, units);
+		return move(EntryType.ISSUANCE, UNISSUED, investorId, units, idempotencyKey);
 	}
 
-	public LedgerEntry transfer(UUID fromInvestorId, UUID toInvestorId, long units) {
+	public LedgerEntry transfer(
+			UUID fromInvestorId, UUID toInvestorId, long units, String idempotencyKey) {
 		requireInvestor(fromInvestorId);
 		requireInvestor(toInvestorId);
 		if (fromInvestorId.equals(toInvestorId)) {
 			throw new InvalidLedgerInputException("Investor cannot transfer units to themselves");
 		}
-		return move(EntryType.TRANSFER, fromInvestorId, toInvestorId, units);
+		return move(EntryType.TRANSFER, fromInvestorId, toInvestorId, units, idempotencyKey);
 	}
 
 	public Map<UUID, Long> holdings() {
@@ -81,9 +85,29 @@ public class FundLedger {
 		}
 	}
 
-	private LedgerEntry move(EntryType type, UUID fromHolderId, UUID toHolderId, long units) {
+	private static void requireValidKey(String idempotencyKey) {
+		if (idempotencyKey == null || idempotencyKey.isBlank()) {
+			throw new InvalidLedgerInputException("Idempotency key must not be blank");
+		}
+		if (idempotencyKey.length() > MAX_KEY_LENGTH) {
+			throw new InvalidLedgerInputException(
+					"Idempotency key must be at most " + MAX_KEY_LENGTH + " characters");
+		}
+	}
+
+	private LedgerEntry move(
+			EntryType type, UUID fromHolderId, UUID toHolderId, long units, String idempotencyKey) {
+		requireValidKey(idempotencyKey);
 		if (units < 1) {
 			throw new InvalidLedgerInputException("Units must be at least 1");
+		}
+		// Must come before the balance check, or retrying a sale of a full holding would fail.
+		Optional<LedgerEntry> previous = findByKey(idempotencyKey);
+		if (previous.isPresent()) {
+			if (!previous.get().hasDetails(type, fromHolderId, toHolderId, units)) {
+				throw new IdempotencyConflictException();
+			}
+			return previous.get();
 		}
 		// Comparing with what the sender holds avoids an addition that could overflow.
 		long available = balances().getOrDefault(fromHolderId, 0L);
@@ -91,9 +115,15 @@ public class FundLedger {
 			throw new InsufficientUnitsException();
 		}
 		LedgerEntry entry = new LedgerEntry(
-				entries.size() + 1, type, fromHolderId, toHolderId, units, clock.instant());
+				entries.size() + 1, type, fromHolderId, toHolderId, units, idempotencyKey, clock.instant());
 		entries.add(entry);
 		return entry;
+	}
+
+	private Optional<LedgerEntry> findByKey(String idempotencyKey) {
+		return entries.stream()
+				.filter(entry -> entry.idempotencyKey().equals(idempotencyKey))
+				.findFirst();
 	}
 
 	private Map<UUID, Long> balances() {
